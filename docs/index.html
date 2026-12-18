@@ -1,0 +1,963 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Intersight Role Manager</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="style.css">
+<style>
+.userbox{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--muted)}
+.userbox b{color:var(--text)}
+#main.pre{margin:0;width:100%}
+/* app-specific additions (built on style.css variables) */
+#sidebar{padding:20px 12px 14px 14px;width:280px}
+#topbar:not([hidden]) ~ main{margin-left:280px;width:calc(100% - 280px)}
+#topbar:not([hidden]) ~ #alerts{margin-left:280px}
+/* "breaking news" ticker for ended tests */
+#alerts .breaking{--sc:#e5383b;--sct:#fff;display:flex;align-items:stretch;position:sticky;top:48px;z-index:15;background:linear-gradient(90deg,#0a101c,#111c30);color:#fff;border-bottom:3px solid var(--sc);box-shadow:0 4px 14px rgba(0,0,0,.45);font-weight:600;overflow:hidden}
+#alerts .breaking.soon{--sc:#f5a524;--sct:#1b1200}
+#alerts .breaking.active{--sc:#2fbf5b;--sct:#fff}
+#alerts .bn-tag{flex:none;display:flex;align-items:center;gap:8px;background:var(--sc);color:var(--sct);font-weight:900;letter-spacing:.12em;text-transform:uppercase;padding:9px 18px;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);padding-right:28px}
+/* every item is colored by its own status: red = ended, amber = ending soon, green = active */
+#alerts .bn-item.ended{--ic:#e5383b;--ict:#fff;--icb:rgba(229,56,59,.2)}
+#alerts .bn-item.soon{--ic:#f5a524;--ict:#1b1200;--icb:rgba(245,165,36,.2)}
+#alerts .bn-item.active{--ic:#2fbf5b;--ict:#fff;--icb:rgba(47,191,91,.18)}
+#alerts .bn-chip{font-size:.7rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;background:var(--ic);color:var(--ict);flex:none}
+#alerts .bn-dot{width:10px;height:10px;border-radius:50%;background:currentColor;animation:bnblink 1s steps(2,start) infinite}
+#alerts .breaking.active .bn-dot{animation:none}
+#alerts .bn-track{flex:1;overflow:hidden;display:flex;align-items:center;min-width:0}
+#alerts .bn-move{display:inline-flex;align-items:center;white-space:nowrap;padding-left:100%;animation:bnscroll 40s linear infinite}
+#alerts .bn-track:hover .bn-move{animation-play-state:paused}
+#alerts .bn-item{display:inline-flex;align-items:center;gap:14px;padding:5px 16px 5px 6px;border-radius:999px;background:var(--icb);border:1.5px solid var(--ic)}
+#alerts .bn-item a{color:#fff;text-decoration:underline;font-weight:700;font-size:.85rem;opacity:.9}
+#alerts .bn-item a:hover{opacity:1}
+#alerts .bn-sep{margin:0 40px;opacity:.6}
+@keyframes bnscroll{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+@keyframes bnblink{to{opacity:.15}}
+@media (prefers-reduced-motion:reduce){#alerts .bn-move{animation:none;padding-left:14px;white-space:normal;flex-wrap:wrap}#alerts .bn-dot{animation:none}}
+#sidebar .nav-title{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:0 0 8px 4px}
+#sidebar a.nav{margin-left:0;padding-left:12px;cursor:pointer;align-items:flex-start}
+#sidebar a.nav .nm{display:grid;min-width:0;line-height:1.25}
+#sidebar a.nav .nm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sidebar a.nav .nm small{color:var(--muted);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sidebar a.nav .dot{margin-top:5px}
+#sidebar a.nav .nm b.ns-ended{color:#ff6b6e}
+#sidebar a.nav .nm b.ns-soon{color:#f5a524}
+#sidebar a.nav .nm b.ns-active{color:#3ddc72}
+#sidebar a.nav.add{margin-top:10px;color:var(--accent);border:1px dashed var(--pill-line)}
+@media (max-width:1000px){#topbar:not([hidden]) ~ main,#topbar:not([hidden]) ~ #alerts{margin-left:0;width:100%}#sidebar{width:auto}}
+#topbar{flex-wrap:wrap;height:auto;min-height:48px;padding-top:6px;padding-bottom:6px}
+#topbar .brand{margin-right:auto}
+#tabs{display:flex;gap:6px;padding:12px 28px 0;flex-wrap:wrap;border-bottom:1px solid var(--line);background:rgba(10,17,30,.6)}
+.tab{padding:8px 16px;border:1px solid var(--line);border-bottom:none;border-radius:var(--radius) var(--radius) 0 0;background:transparent;color:var(--muted);cursor:pointer;display:flex;gap:8px;align-items:center;font-weight:600}
+.tab:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.tab.on{background:var(--card);color:var(--text);border-color:rgba(255,255,255,.18);box-shadow:inset 0 2px 0 var(--btn)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--pending);flex:none}
+.dot.ok{background:var(--done)}.dot.warn{background:var(--hold)}.dot.bad{background:var(--danger)}
+.row>div{flex:1;min-width:180px}
+.row>div input,.row>div select,.row>div textarea{width:100%}
+textarea{font-family:Consolas,"Cascadia Mono",monospace;font-size:.8rem}
+.mut{color:var(--muted)}
+td .pill{margin:2px 4px 2px 0;font-size:.78rem;padding:1px 10px}
+td .pill a{color:var(--muted);text-decoration:none;font-size:1rem;line-height:1}
+td .pill a:hover{color:var(--danger)}
+.banner{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600}
+.banner.ok{border-left-color:var(--done);color:var(--done)}
+.banner.warn{border-left-color:var(--hold);color:var(--hold)}
+.banner.bad{border-left-color:var(--danger);color:var(--danger)}
+.banner.na{border-left-color:var(--muted);color:var(--muted)}
+.res{font-family:Consolas,"Cascadia Mono",monospace;font-size:.82rem;white-space:pre-wrap}
+.res .ok,.res div.ok{color:var(--done)}.res .bad,.res div.bad{color:var(--danger)}
+.log{max-height:230px;overflow:auto;background:#0c1524;border:1px solid var(--line);color:#b9c8dc;font:11.5px Consolas,"Cascadia Mono",monospace;padding:10px;border-radius:var(--radius-sm);white-space:pre-wrap}
+.card h3{margin:0 0 12px;font-size:1.05rem;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.card h3 .sp{flex:1}
+.info.meta{margin:0}
+.info.meta div b{display:block;font-weight:600;word-break:break-all}
+</style>
+</head>
+<body>
+<div id="topbar" hidden>
+  <div class="brand">Intersight Role Manager</div>
+  <button id="addBtn" onclick="openAdd()">+ Add account</button>
+  <div class="userbox"><span id="who"></span><button data-ro onclick="openPw()">Password</button><button data-ro onclick="logout()">Sign out</button></div>
+  <input type="file" id="impFile" accept=".json" hidden onchange="importRole(event)">
+</div>
+<nav id="sidebar"></nav>
+<div id="alerts"></div>
+<main id="main"></main>
+
+<dialog id="dlg">
+  <h2>Add Intersight account</h2>
+  <p class="muted small">Paste the API key. The app logs in and fills in the account name and details automatically.</p>
+  <div class="field"><label>API Key ID (accountMoid/userMoid/keyMoid)</label><input id="f_keyId" placeholder="5b7e.../5b7e.../6b24..."></div>
+  <div class="field"><label>Secret key (PEM text, or choose file)</label>
+    <textarea id="f_pem" rows="6" autocomplete="off" spellcheck="false" placeholder="-----BEGIN EC PRIVATE KEY----- ..."></textarea>
+    <input type="file" id="f_pemfile" onchange="loadPem(event)" style="margin-top:6px"></div>
+  <div class="row">
+    <div><label>Display name (optional – auto-detected)</label><input id="f_name" placeholder="Account name from Intersight"></div>
+    <div><label>Intersight host</label><input id="f_host" value="intersight.com"></div>
+    <div><label>Expiry override (optional)</label><input id="f_exp" type="date"></div>
+  </div>
+  <label class="check"><input type="checkbox" id="f_never"> API key never expires</label>
+  <p class="small muted">The secret key is sent once over HTTPS to your Supabase Edge Function, which checks it with Intersight and stores it <b>encrypted</b>. This browser never keeps it.</p>
+  <div class="row" style="justify-content:flex-end"><button onclick="dlg.close()">Cancel</button><button class="primary" id="saveBtn" onclick="saveAcc()">Connect &amp; save</button></div>
+</dialog>
+
+<dialog id="dlgKey">
+  <h2>API key credentials</h2>
+  <p class="muted small" id="ky_who"></p>
+  <label>API Key ID</label>
+  <div class="row"><input id="ky_id" readonly style="flex:1"><button onclick="copyField('ky_id',this)">Copy</button></div>
+  <p></p>
+  <label>Secret key (private key)</label>
+  <textarea id="ky_pem" rows="8" readonly style="-webkit-text-security:disc"></textarea>
+  <div class="row" style="margin-top:8px">
+    <button id="ky_toggle" onclick="toggleKey()">Show private key</button>
+    <button onclick="copyField('ky_pem',this)">Copy private key</button>
+    <button onclick="downloadKey()">Download .pem</button>
+  </div>
+  <p class="small muted">Treat these like a password. Anyone with both can act as this user in Intersight.</p>
+  <div class="row" style="justify-content:flex-end"><button class="primary" onclick="closeKey()">Close</button></div>
+</dialog>
+
+<dialog id="dlgPw">
+  <h2>Change password</h2>
+  <div class="field"><label>Current password</label><input type="password" id="pw_cur" autocomplete="current-password"></div>
+  <div class="field"><label>New password (12+ characters)</label><input type="password" id="pw_new" autocomplete="new-password"></div>
+  <div class="error" id="pw_err"></div>
+  <div class="row" style="justify-content:flex-end"><button onclick="dlgPw.close()">Cancel</button><button class="primary" onclick="savePw()">Change password</button></div>
+</dialog>
+
+<dialog id="dlgExp">
+  <h2>API key expiration</h2>
+  <p class="muted small" id="ex_who"></p>
+  <label class="check"><input type="checkbox" id="ex_never" onchange="$('ex_date').disabled=this.checked"> API key never expires</label>
+  <p></p>
+  <label>Expiry date (used when the API does not report one)</label><input type="date" id="ex_date">
+  <p class="small muted">With "never expires" on, the status shows green and no expiry warnings are raised for this account.</p>
+  <div class="row" style="justify-content:flex-end"><button onclick="dlgExp.close()">Cancel</button><button class="primary" onclick="saveExp()">Save</button></div>
+</dialog>
+
+<dialog id="dlgTrack">
+  <h2>Account usage tracking</h2>
+  <p class="muted small" id="tr_who"></p>
+  <label class="check"><input type="checkbox" id="tr_inuse"> This account is currently in use</label>
+  <p></p>
+  <div class="row">
+    <div><label>Customer name</label><input id="tr_customer" placeholder="Customer name"></div>
+    <div><label>In use by (person / team)</label><input id="tr_by" placeholder="optional"></div>
+  </div>
+  <p></p>
+  <div class="row">
+    <div><label>Start date</label><input type="date" id="tr_start"></div>
+    <div><label>End date</label><input type="date" id="tr_end"></div>
+  </div>
+  <p></p>
+  <label>Notes</label><textarea id="tr_notes" rows="3"></textarea>
+  <p class="small muted">The day after the end date, a banner reminds you that the test ended and the users must be removed. It stays until you untick "in use" or change the end date.</p>
+  <div class="row" style="justify-content:flex-end"><button onclick="dlgTrack.close()">Cancel</button><button class="primary" onclick="saveTrack()">Save</button></div>
+</dialog>
+
+<dialog id="dlgPerm">
+  <h2>Edit permissions</h2>
+  <p class="muted small" id="pm_who"></p>
+  <div id="pm_list" style="max-height:50vh;overflow:auto"></div>
+  <p class="small muted">Checked permissions are assigned to the user; unchecked ones are removed. Changes are confirmed by re-reading the user afterwards.</p>
+  <div class="row" style="justify-content:flex-end"><button onclick="dlgPerm.close()">Cancel</button><button class="primary" id="pm_save" onclick="savePerms()">Save</button></div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const dlg=$('dlg');
+const cfg=window.APP_CONFIG||{};
+const configured=!!(cfg.SUPABASE_URL&&!/YOUR-/.test(cfg.SUPABASE_URL)&&cfg.SUPABASE_ANON_KEY&&!/YOUR-/.test(cfg.SUPABASE_ANON_KEY));
+const sb=configured?window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true}}):null;
+const EMAIL_DOMAIN=cfg.EMAIL_DOMAIN||'ism.example.com';
+const toEmail=u=>u.trim().toLowerCase()+'@'+EMAIL_DOMAIN;
+
+/* Everything lives in Supabase. Only the last-opened page is remembered in this browser (no credentials, no account data). */
+let S={accounts:[],role:null,catalog:[],active:null,view:null};
+try{const u=JSON.parse(localStorage.getItem('ism_ui')||'{}');S.active=u.active||null;S.view=u.view||null}catch{}
+let ME=null;                       // signed-in profile {id,username,display_name,role}
+const isAdm=()=>ME?.role==='admin';
+const canWrite=()=>!!ME&&ME.role!=='viewer';
+const rt={};                       // runtime per account id (live data from Intersight, never saved)
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R=id=>rt[id]||(rt[id]={perms:[],users:[],log:[],results:[],expiry:null,status:'na',tasks:[]});
+let toastT;
+function toast(m,bad){const t=$('toast');t.textContent=m;t.style.borderLeftColor=bad?'var(--danger)':'';t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),bad?6000:2500)}
+
+/* ---------- saving to the database (only changed things are written; row-level security enforces who may) ---------- */
+const synced={acc:{},tpl:null,cat:null};
+const accRow=a=>({name:a.name,auto_name:!!a.autoName,never_expires:!!a.neverExpires,manual_expiry:a.manualExpiry||null});
+const trkRow=a=>{const t=a.track||{};return{in_use:!!t.inUse,customer:t.customer||'',in_use_by:t.by||'',start_date:t.start||null,end_date:t.end||null,notes:t.notes||''}};
+const tplRow=()=>S.role?{name:S.role.raw.Name,description:S.role.raw.Description||'',roles:S.role.raw.Roles,endpoint_roles:S.role.raw.EndPointRoles||[],source_account:S.role.sourceAccount||''}:null;
+function snap(a){synced.acc[a.id]={a:JSON.stringify(accRow(a)),t:JSON.stringify(trkRow(a))}}
+let saving=Promise.resolve();
+function save(){
+  try{localStorage.setItem('ism_ui',JSON.stringify({active:S.active,view:S.view}))}catch{}
+  if(!canWrite())return;
+  saving=saving.then(syncDb).catch(e=>toast('Could not save to the database: '+(e.message||e),true));
+}
+async function syncDb(){
+  for(const a of S.accounts){
+    const s=synced.acc[a.id]||(synced.acc[a.id]={}),ar=JSON.stringify(accRow(a)),tr=JSON.stringify(trkRow(a));
+    if(s.a!==ar){const{error}=await sb.from('accounts').update(accRow(a)).eq('id',a.id);if(error)throw error;s.a=ar}
+    if(s.t!==tr){const{error}=await sb.from('usage_tracking').upsert({account_id:a.id,...trkRow(a)});if(error)throw error;s.t=tr}
+  }
+  const t=tplRow();
+  if(t&&JSON.stringify(t)!==synced.tpl){
+    if(S.role.id){const{error}=await sb.from('role_templates').update(t).eq('id',S.role.id);if(error)throw error}
+    else{const{data,error}=await sb.from('role_templates').insert(t).select('id').single();if(error)throw error;S.role.id=data.id}
+    synced.tpl=JSON.stringify(t);
+  }
+  const cj=JSON.stringify(S.catalog||[]);
+  if(cj!==synced.cat){const{error}=await sb.from('app_settings').upsert({key:'role_catalog',value:S.catalog||[]});if(error)throw error;synced.cat=cj}
+}
+/* task history: one row per thing done to an account (written by the database function, so the actor cannot be faked) */
+async function task(a,kind,status,summary,detail){
+  if(!canWrite())return;
+  const{error}=await sb.rpc('record_task',{p_account:a.id,p_kind:kind,p_status:status,p_summary:summary,p_detail:detail||{}});
+  if(error)log(a,'task history not saved: '+error.message);
+  else if(S.view==='account'&&S.active===a.id)loadTasks(a).then(()=>{if(S.active===a.id&&S.view==='account')render()});
+}
+async function loadTasks(a){
+  const{data}=await sb.from('account_tasks').select('id,kind,status,summary,actor,created_at').eq('account_id',a.id).order('created_at',{ascending:false}).limit(15);
+  R(a.id).tasks=data||[];
+}
+const TASK_LABEL={push_role:'Push role',add_users:'Add users',remove_permission:'Remove permission',edit_permissions:'Edit permissions',delete_users:'Delete users',cleanup_ended:'Clean up ended test',auto_clean:'Auto clean',copy_template:'Copy template'};
+
+/* ---------- server calls: the Edge Function holds the keys and signs the Intersight requests ---------- */
+async function fn(action,payload){
+  const{data:{session}}=await sb.auth.getSession();
+  if(!session){showLogin('Your session ended. Sign in again.');throw new Error('Signed out')}
+  const r=await fetch(cfg.SUPABASE_URL+'/functions/v1/intersight-proxy',{method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':cfg.SUPABASE_ANON_KEY},body:JSON.stringify({action,...payload})});
+  let j;try{j=await r.json()}catch{j={error:'Bad answer from the server ('+r.status+'). Is the Edge Function deployed?'}}
+  if(!r.ok)throw Object.assign(new Error(j.error||('Server error '+r.status)),{status:r.status});
+  return j;
+}
+async function api(acc,method,path,bodyObj){
+  const j=await fn('call',{account_id:acc.id,method,path,body:bodyObj});
+  const txt=typeof j.body==='string'?j.body:JSON.stringify(j.body||'');
+  log(acc,`${method} ${path.slice(0,110)} -> ${j.status}${j.status<400?'':' '+txt.slice(0,300)}`);
+  if(j.status>=400){const e=new Error(`${method} ${path.split('?')[0]} failed (${j.status}): ${(j.body&&j.body.message)||txt.slice(0,200)}`);e.status=j.status;e.body=j.body;throw e}
+  return j.body;
+}
+const q=s=>encodeURIComponent(s).replace(/'/g,'%27');
+function log(acc,m){const r=R(acc.id);r.log.push(new Date().toLocaleTimeString()+' '+m);if(r.log.length>200)r.log.shift();const el=$('log');if(el&&S.active===acc.id){el.textContent=r.log.join('\n');el.scrollTop=1e9}}
+
+/* ---------- sign in / out ---------- */
+function showLogin(msg){
+  ME=null;stopIdle();$('topbar').hidden=true;$('alerts').innerHTML='';$('sidebar').innerHTML='';
+  for(const k of Object.keys(rt))delete rt[k];
+  S.accounts=[];S.role=null;
+  const m=$('main');m.className='pre';
+  m.innerHTML=`<form class="card login" id="loginForm" autocomplete="on"><h1>Sign in</h1><p class="muted">Intersight Role Manager</p>
+    ${configured?'':'<p class="error">Not configured: put your Supabase URL and publishable key in config.js.</p>'}
+    <div class="field"><label for="lu">Username</label><input id="lu" autocomplete="username" required></div>
+    <div class="field"><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required></div>
+    <div class="error" id="lerr">${esc(msg||'')}</div>
+    <button class="primary" type="submit" ${configured?'':'disabled'}>Sign in</button>
+    <p class="small muted" style="margin-top:14px">Access is recorded. Everything in this app is protected by the database: without signing in nothing can be read.</p></form>`;
+  $('loginForm').onsubmit=async e=>{
+    e.preventDefault();const err=$('lerr');err.textContent='';
+    const{error}=await sb.auth.signInWithPassword({email:toEmail($('lu').value),password:$('lp').value});
+    if(error){
+      if(/invalid login credentials/i.test(error.message)){try{sb.rpc('log_login_failed').then(()=>{},()=>{})}catch{}}
+      err.textContent=/invalid login credentials/i.test(error.message)?'Invalid username or password':error.message;return;
+    }
+    $('lp').value='';
+    try{await enter(true)}catch(ex){await sb.auth.signOut();showLogin(ex.message)}
+  };
+}
+async function logout(reason){
+  try{await sb.rpc('log_event',{p_action:reason==='idle'?'idle.logout':'logout'})}catch{}
+  await sb.auth.signOut();showLogin(reason==='idle'?'You were signed out after a period of inactivity.':'');
+}
+let idleT;
+function bumpIdle(){clearTimeout(idleT);idleT=setTimeout(()=>logout('idle'),(cfg.IDLE_MINUTES||30)*60000)}
+function startIdle(){['click','keydown','mousemove','touchstart'].forEach(ev=>window.addEventListener(ev,bumpIdleThrottled,{passive:true}));bumpIdle()}
+let lastBump=0;function bumpIdleThrottled(){const n=Date.now();if(n-lastBump>5000){lastBump=n;bumpIdle()}}
+function stopIdle(){clearTimeout(idleT);['click','keydown','mousemove','touchstart'].forEach(ev=>window.removeEventListener(ev,bumpIdleThrottled))}
+function openPw(){$('pw_cur').value=$('pw_new').value='';$('pw_err').textContent='';dlgPw.showModal()}
+async function savePw(){
+  const cur=$('pw_cur').value,nw=$('pw_new').value,err=$('pw_err');err.textContent='';
+  if(nw.length<12)return err.textContent='The new password must be at least 12 characters';
+  const a=await sb.auth.signInWithPassword({email:toEmail(ME.username),password:cur});
+  if(a.error)return err.textContent='Current password is incorrect';
+  const u=await sb.auth.updateUser({password:nw});
+  if(u.error)return err.textContent=u.error.message;
+  try{await sb.rpc('log_event',{p_action:'password.change'})}catch{}
+  dlgPw.close();toast('Password changed');
+}
+
+/* ---------- loading from the database ---------- */
+function fromRow(x,t){
+  return{id:x.id,name:x.name,autoName:x.auto_name,host:x.host,keyId:x.key_id,neverExpires:x.never_expires,manualExpiry:x.manual_expiry||null,
+    track:t?{inUse:t.in_use,customer:t.customer,by:t.in_use_by,start:t.start_date||'',end:t.end_date||'',notes:t.notes}:{inUse:false,customer:'',by:'',start:'',end:'',notes:''}};
+}
+function applyRow(a,x){        // refresh an account from a database row (name, flags, live info, expiry)
+  a.name=x.name;a.autoName=x.auto_name;a.neverExpires=x.never_expires;a.manualExpiry=x.manual_expiry||null;
+  const r=R(a.id);r.info=x.info||{};r.expiry=x.api_expiry?new Date(x.api_expiry):null;
+  const s=synced.acc[a.id]||(synced.acc[a.id]={});s.a=JSON.stringify(accRow(a));
+}
+async function loadAll(){
+  const[ac,tr,tp,st]=await Promise.all([
+    sb.from('accounts').select('id,name,auto_name,host,key_id,never_expires,manual_expiry,api_expiry,info,last_connected_at').order('name'),
+    sb.from('usage_tracking').select('account_id,in_use,customer,in_use_by,start_date,end_date,notes'),
+    sb.from('role_templates').select('*').order('updated_at',{ascending:false}),
+    sb.from('app_settings').select('key,value')]);
+  for(const x of[ac,tr,tp,st])if(x.error)throw new Error(x.error.message);
+  const T={};tr.data.forEach(t=>T[t.account_id]=t);
+  S.accounts=ac.data.map(x=>{const a=fromRow(x,T[x.id]);applyRow(a,x);snap(a);return a});
+  const t=tp.data[0];
+  S.role=t?{id:t.id,format:'intersight-permission-template/1',sourceAccount:t.source_account,pulledAt:t.created_at,editedAt:t.updated_at,
+    raw:{Name:t.name,Description:t.description,Roles:t.roles,EndPointRoles:t.endpoint_roles}}:null;
+  synced.tpl=S.role?JSON.stringify(tplRow()):null;
+  S.catalog=(st.data.find(x=>x.key==='role_catalog')||{}).value||[];synced.cat=JSON.stringify(S.catalog);
+  if(!S.accounts.some(a=>a.id===S.active))S.active=S.accounts[0]?.id||null;
+}
+async function enter(fresh){
+  const{data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Not signed in');
+  const{data:p,error}=await sb.from('profiles').select('id,username,display_name,role').eq('id',session.user.id).maybeSingle();
+  if(error)throw new Error('Could not read your profile: '+error.message);
+  if(!p)throw new Error('This account has no access. Ask an admin.');
+  ME=p;
+  $('main').className='';$('topbar').hidden=false;
+  $('who').innerHTML=`<b>${esc(p.display_name||p.username)}</b> · ${esc(p.role)}`;
+  $('addBtn').style.display=canWrite()?'':'none';
+  await loadAll();
+  if((S.view==='logs'||S.view==='users')&&!isAdm())S.view=null;
+  try{sb.rpc('log_event',{p_action:fresh?'login':'app.open'})}catch{}
+  startIdle();render();
+  startAll();
+}
+async function startAll(){for(const a of S.accounts.slice())if(S.accounts.includes(a)&&ME)await connect(a)}
+
+/* ---------- accounts ---------- */
+const cur=()=>S.accounts.find(a=>a.id===S.active);
+function openAdd(){['name','keyId','pem','exp'].forEach(f=>$('f_'+f).value='');$('f_host').value='intersight.com';$('f_never').checked=false;dlg.showModal()}
+function loadPem(e){const f=e.target.files[0];if(f)f.text().then(t=>$('f_pem').value=t)}
+async function saveAcc(){
+  const name=$('f_name').value.trim(),host=$('f_host').value.trim().replace(/^https?:\/\//,'').replace(/\/.*/,''),keyId=$('f_keyId').value.trim(),pem=$('f_pem').value.trim();
+  if(!keyId||!pem||!host)return alert('API key ID, secret key and host are required');
+  if(keyId.split('/').length!==3)return alert('The API Key ID should look like accountMoid/userMoid/keyMoid');
+  if(S.accounts.some(x=>x.keyId===keyId))return alert('This API key is already added');
+  const btn=$('saveBtn');btn.disabled=true;btn.textContent='Logging in…';
+  try{
+    const j=await fn('add_account',{name,host,key_id:keyId,pem,manual_expiry:$('f_exp').value||null,never_expires:$('f_never').checked});
+    const a=fromRow(j.account,null);S.accounts.push(a);applyRow(a,j.account);snap(a);
+    S.accounts.sort((x,y)=>x.name.localeCompare(y.name));
+    S.active=a.id;S.view='account';$('f_pem').value='';dlg.close();save();render();connect(a);
+  }catch(e){alert('Could not add the account:\n'+e.message)}
+  btn.disabled=false;btn.textContent='Connect & save';
+}
+async function delAcc(id){
+  const a=S.accounts.find(x=>x.id===id);if(!isAdm())return alert('Only an admin can remove an account.');
+  if(!confirm(`Remove "${a.name}" and its stored (encrypted) API key from the database?\nUsage tracking and task history for it are deleted too.`))return;
+  const{error}=await sb.from('accounts').delete().eq('id',id);
+  if(error)return alert('Could not remove the account: '+error.message);
+  S.accounts=S.accounts.filter(x=>x.id!==id);delete rt[id];delete synced.acc[id];
+  applySel.delete(id);if(S.active===id)S.active=S.accounts[0]?.id||null;if(!S.active)S.view='role';save();render();
+}
+function showRole(){S.view='role';save();render()}
+function showAdmin(v){S.view=v;if(v==='users')renderUsers.stale=true;save();render()}
+function setActive(id){S.active=id;S.view='account';save();render();const a=cur();if(a&&!R(a.id).connected)connect(a);if(a)loadTasks(a).then(()=>{if(S.active===a.id&&S.view==='account')render()})}
+
+/* ---------- expiry ---------- */
+function daysLeft(d){return d?Math.floor((new Date(d)-Date.now())/864e5):null}
+function expiryOf(a){const r=R(a.id);return r.expiry||(a.manualExpiry?new Date(a.manualExpiry+'T23:59:59'):null)}
+function expState(a){
+  if(a.neverExpires)return['ok','API key set to never expire'];
+  const e=expiryOf(a);if(!e)return['na','Expiry unknown – set an override date in the account settings'];
+  const d=daysLeft(e);const when=new Date(e).toLocaleString();
+  if(d<0)return['bad',`API key EXPIRED on ${when}`];
+  if(d<=14)return['warn',`API key expires in ${d} day(s) – ${when}`];
+  return['ok',`API key valid – expires ${when} (${d} days left)`];
+}
+async function fetchInfo(a){      // the Edge Function reads name / key owner / key status / license / expiry and stores them
+  const j=await fn('refresh_info',{account_id:a.id});
+  applyRow(a,j.account);
+}
+
+/* ---------- data loading ---------- */
+async function connect(a){
+  const r=R(a.id);r.status='loading';r.err=null;render();
+  try{
+    await fetchInfo(a);
+    await Promise.all([loadPerms(a),loadUsers(a),loadCatalog(a),loadTasks(a)]);
+    r.connected=true;
+    maybeAutoClean(a);   // also catches users removed outside this app
+  }catch(e){r.err=e.message;r.connected=false}
+  r.status='done';render();
+}
+async function loadPerms(a){
+  const j=await api(a,'GET','/iam/Permissions?$top=500&$expand='+q('Roles($select=Name),EndPointRoles($select=Name,Type,RoleType)'));
+  R(a.id).perms=j.Results||[];
+}
+async function loadCatalog(a){
+  try{
+    const j=await api(a,'GET','/iam/Roles?$top=500&$select=Name');
+    S.catalog=[...new Set([...(S.catalog||[]),...(j.Results||[]).map(x=>x.Name)])].sort((x,y)=>x.localeCompare(y));save();
+  }catch(e){log(a,'could not list roles: '+e.message)}
+}
+async function loadUsers(a){
+  const j=await api(a,'GET','/iam/Users?$top=1000&$expand='+q('Permissions($select=Name)'));
+  const r=R(a.id);r.users=j.Results||[];r.usersLoaded=true;
+}
+
+/* ---------- permission template: copy / push ----------
+   In Intersight "CPOC" is an iam.Permission: a named bundle of Roles + EndPointRoles that users receive. */
+const epKey=e=>`${e.Type}|${e.Name}|${e.RoleType}`;
+async function pullRole(a){
+  const name=prompt('Permission name to copy from "'+a.name+'"',S.role?.raw.Name||'cpoc');if(!name)return;
+  const r=R(a.id);r.busy='pull';r.msg='';render();
+  try{
+    const j=await api(a,'GET','/iam/Permissions?$filter='+q(`Name eq '${name}'`)+'&$expand='+q('Roles($select=Name),EndPointRoles($select=Name,Type,RoleType)'));
+    const p=(j.Results||[])[0];
+    if(!p)throw new Error(`Permission "${name}" not found in ${a.name}. Available: ${(R(a.id).perms||[]).map(x=>x.Name).join(', ')}`);
+    S.role={format:'intersight-permission-template/1',sourceAccount:a.name,pulledAt:new Date().toISOString(),
+      raw:{Name:p.Name,Description:p.Description||'',Roles:(p.Roles||[]).map(x=>x.Name),
+           EndPointRoles:(p.EndPointRoles||[]).map(x=>({Type:x.Type,Name:x.Name,RoleType:x.RoleType}))}};
+    save();draft=null;r.msg=roleMsg=`✔ "${p.Name}" copied from ${a.name}: ${S.role.raw.Roles.length} roles, ${S.role.raw.EndPointRoles.length} endpoint roles.`;
+  }catch(e){r.msg=roleMsg='✘ '+e.message}
+  r.busy=null;render();
+  task(a,'copy_template',r.msg.startsWith('✔')?'ok':'failed',r.msg.split('\n')[0].slice(0,500));
+}
+async function pushRole(a,opts={}){
+  if(!S.role)return alert('No permission template loaded.');
+  const src=S.role.raw,r=R(a.id);r.busy='push';r.msg='';render();
+  try{
+    const [roles,eps,acc,ex]=await Promise.all([
+      api(a,'GET','/iam/Roles?$top=500&$select=Name'),
+      api(a,'GET','/iam/EndPointRoles?$top=1000&$select=Name,Type,RoleType'),
+      api(a,'GET','/iam/Accounts?$top=1'),
+      api(a,'GET','/iam/Permissions?$filter='+q(`Name eq '${src.Name}'`))]);
+    const rm={};roles.Results.forEach(x=>rm[x.Name]=x.Moid);
+    const em={};eps.Results.forEach(x=>em[epKey(x)]=x.Moid);
+    const roleRefs=[],epRefs=[],warn=[];
+    src.Roles.forEach(n=>rm[n]?roleRefs.push({ObjectType:'iam.Role',Moid:rm[n]}):warn.push('role not in this account: '+n));
+    src.EndPointRoles.forEach(e=>em[epKey(e)]?epRefs.push({ObjectType:'iam.EndPointRole',Moid:em[epKey(e)]}):warn.push(`endpoint role not in this account: ${e.Type}/${e.Name}`));
+    const old=ex.Results[0];
+    if(old&&!opts.overwrite&&!confirm(`Permission "${src.Name}" already exists in ${a.name}. Overwrite its roles with the template?`)){r.busy=null;r.msg='Cancelled';return render()}
+    const body={Name:src.Name,Description:src.Description||'',Roles:roleRefs};   // EndPointRoles / PrivilegeSets are read-only: Intersight derives them from Roles
+    if(old)await api(a,'PATCH','/iam/Permissions/'+old.Moid,body);
+    else await api(a,'POST','/iam/Permissions',body);
+    await loadPerms(a);
+    const chk=R(a.id).perms.find(x=>x.Name===src.Name);
+    const gotR=new Set((chk?.Roles||[]).map(x=>x.Name)),gotE=new Set((chk?.EndPointRoles||[]).map(epKey));
+    const missR=src.Roles.filter(n=>!gotR.has(n)),missE=src.EndPointRoles.filter(e=>!gotE.has(epKey(e)));
+    r.msg=!chk?`✘ Push returned OK but "${src.Name}" was not found afterwards.`
+      :missR.length?`✘ "${src.Name}" ${old?'updated':'created'} but is missing roles: ${missR.join(', ')}`
+      :`✔ "${src.Name}" ${old?'updated':'created'} in ${a.name} and confirmed: ${gotR.size} roles, ${gotE.size} endpoint roles.`;
+    if(chk&&!missR.length&&missE.length)r.msg+=`\n⚠ ${missE.length} endpoint role(s) from the template are not attached (Intersight sets these itself from the roles): ${missE.map(e=>e.Type+'/'+e.Name).join(', ')}`;
+    if(warn.length)r.msg+='\n⚠ '+warn.join('\n⚠ ');
+  }catch(e){r.msg='✘ '+e.message}
+  r.busy=null;render();
+  task(a,'push_role',r.msg.startsWith('✔')?'ok':'failed',r.msg.split('\n')[0].slice(0,500),{template:src.Name,roles:src.Roles.length});
+  return r.msg.startsWith('✔');
+}
+
+/* ---------- users ---------- */
+const userPerms=u=>(u.Permissions||[]).map(x=>x.Name).filter(Boolean);
+async function addUsers(a){
+  const emails=[...new Set($('emails').value.split(/[\s,;]+/).map(s=>s.trim().toLowerCase()).filter(Boolean))];
+  const pm=$('addRole').value;if(!emails.length||!pm)return alert('Enter at least one email and choose a permission');
+  const perm=R(a.id).perms.find(x=>x.Moid===pm);
+  const r=R(a.id);r.busy='add';r.results=[];render();
+  let idpRef;
+  try{const j=await api(a,'GET','/iam/IdpReferences?$top=20&$select=Name');idpRef=(j.Results.find(x=>x.Name==='Cisco')||j.Results[0]);}catch(e){}
+  for(const email of emails){
+    try{
+      const f=await api(a,'GET','/iam/Users?$filter='+q(`Email eq '${email}'`)+'&$expand=Permissions($select=Name)');
+      let u=f.Results[0];
+      const ref={ObjectType:'iam.Permission',Moid:pm};
+      if(u){
+        if(isAdmin(a,u))throw new Error('this is an account admin – permissions are locked');
+        const keep=(u.Permissions||[]).map(x=>({ObjectType:'iam.Permission',Moid:x.Moid}));
+        if(!keep.some(x=>x.Moid===pm))await api(a,'PATCH','/iam/Users/'+u.Moid,{Permissions:[...keep,ref]});
+      }else{
+        if(!idpRef)throw new Error('No IdP reference found in this account');
+        await api(a,'POST','/iam/Users',{Email:email,Idpreference:{ObjectType:'iam.IdpReference',Moid:idpRef.Moid},Permissions:[ref]});
+      }
+      r.results.push({email,pending:true,role:perm.Name});
+    }catch(e){r.results.push({email,ok:false,msg:e.message})}
+  }
+  await verifyResults(a,'add');
+}
+/* Auto clean: test ended + only account admins left  =>  wipe the usage-tracking info. Runs after every successful user load. */
+function maybeAutoClean(a){
+  const r=R(a.id);
+  if(!r.usersLoaded||!trackEnded(a))return false;                 // never act on a failed / missing user list
+  if(r.users.some(u=>!isAdmin(a,u)))return false;
+  const t=tk(a);
+  clearTrack(a);
+  log(a,`auto-clean: test ended and no non-admin users left – usage tracking cleared (customer: ${t.customer||'-'}, ended ${t.end})`);
+  r.results=(r.results||[]).filter(x=>x.email!=='Usage tracking');
+  r.results.push({email:'Usage tracking',ok:true,msg:'test ended and only account admins are left – tracking info cleared automatically – refreshing…'});
+  task(a,'auto_clean','ok',`usage tracking cleared (customer: ${t.customer||'-'}, ended ${t.end})`);
+  setTimeout(()=>{if(S.accounts.includes(a)&&!R(a.id).busy)connect(a)},800);   // auto refresh from Intersight (cannot loop: tracking is now cleared)
+  return true;
+}
+async function verifyResults(a,mode){
+  const r=R(a.id);
+  try{await loadUsers(a)}catch(e){r.usersLoaded=false;log(a,'verify load failed '+e.message)}
+  for(const x of r.results){
+    if(!x.pending)continue;delete x.pending;
+    const u=r.users.find(u=>(u.Email||'').toLowerCase()===x.email);
+    const has=!!u&&userPerms(u).includes(x.role);
+    if(mode==='add'){x.ok=has;x.msg=has?`confirmed: user has "${x.role}"`:`API accepted the request but the user does not show "${x.role}"`}
+    else{x.ok=mode==='delUser'?!u:!has;x.msg=x.ok?'confirmed removed':'still present after removal'}
+  }
+  const n=r.results.length,okn=r.results.filter(x=>x.ok).length,kind=r.taskKind||({add:'add_users',rmRole:'remove_permission',delUser:'delete_users'}[mode]);
+  r.taskKind=null;
+  if(n)task(a,kind,okn===n?'ok':okn?'partial':'failed',`${okn}/${n} confirmed: `+r.results.slice(0,6).map(x=>x.email).join(', ')+(n>6?' …':''),{results:r.results.slice(0,50).map(x=>({email:x.email,ok:!!x.ok,msg:x.msg}))});
+  maybeAutoClean(a);
+  r.busy=null;render();
+}
+async function removeRole(a,moid,permName){
+  const u=R(a.id).users.find(x=>x.Moid===moid);if(!u||isAdmin(a,u))return;
+  if(!confirm(`Remove "${permName}" from ${u.Email}?`))return;
+  const r=R(a.id);r.busy='rm';r.results=[];render();
+  try{
+    const keep=(u.Permissions||[]).filter(x=>x.Name!==permName).map(x=>({ObjectType:'iam.Permission',Moid:x.Moid}));
+    await api(a,'PATCH','/iam/Users/'+moid,{Permissions:keep});
+    r.results.push({email:(u.Email||'').toLowerCase(),pending:true,role:permName});
+  }catch(e){r.results.push({email:u.Email,ok:false,msg:e.message})}
+  await verifyResults(a,'rmRole');
+}
+/* ---------- usage tracking (customer, in-use, start/end) ---------- */
+const todayStr=()=>new Date().toLocaleDateString('en-CA');
+const tk=a=>a.track||{};
+function trackEnded(a){const t=tk(a);return !!(t.inUse&&t.end&&todayStr()>t.end)}   // banner starts the day after the end date
+function daysBetween(d1,d2){return Math.round((new Date(d2+'T00:00:00')-new Date(d1+'T00:00:00'))/864e5)}
+function openTrack(id){
+  const a=S.accounts.find(x=>x.id===id),t=tk(a);S.trackEdit=id;
+  $('tr_who').textContent=a.name;$('tr_inuse').checked=!!t.inUse;
+  $('tr_customer').value=t.customer||'';$('tr_by').value=t.by||'';$('tr_start').value=t.start||'';$('tr_end').value=t.end||'';$('tr_notes').value=t.notes||'';
+  dlgTrack.showModal();
+}
+function saveTrack(){
+  const a=S.accounts.find(x=>x.id===S.trackEdit);if(!a)return;
+  const t={inUse:$('tr_inuse').checked,customer:$('tr_customer').value.trim(),by:$('tr_by').value.trim(),start:$('tr_start').value,end:$('tr_end').value,notes:$('tr_notes').value.trim()};
+  if(t.start&&t.end&&t.end<t.start)return alert('The end date is before the start date');
+  a.track=t;save();dlgTrack.close();render();
+}
+function markFree(id){if(!canWrite())return;const a=S.accounts.find(x=>x.id===id);if(!confirm(`Mark "${a.name}" as not in use? This clears the reminder.`))return;a.track={...tk(a),inUse:false};save();render()}
+const SOON_DAYS=7;   // "ending soon" window
+function trackStatus(a){
+  const t=tk(a);if(!t.inUse)return null;
+  if(!t.end)return'active';
+  if(todayStr()>t.end)return'ended';
+  return daysBetween(todayStr(),t.end)<=SOON_DAYS?'soon':'active';
+}
+const STATUS_LABEL={ended:'Test ended',soon:'Ending soon',active:'Active'};
+function clearTrack(a){if(!canWrite())return;a.track={inUse:false,customer:'',by:'',start:'',end:'',notes:''};save()}
+function clearTrackUi(id){
+  const a=S.accounts.find(x=>x.id===id);
+  if(confirm(`Clear all usage tracking info (customer, dates, notes, in use) for "${a.name}"?`)){clearTrack(a);render()}
+}
+/* test ended: delete every non-admin user, confirm they are gone, then wipe the usage-tracking info */
+async function cleanupEnded(id){
+  if(!canWrite())return alert('Your role is read-only.');
+  const a=S.accounts.find(x=>x.id===id);if(!a)return;
+  const r=R(a.id);
+  if(!trackEnded(a))return alert('The test has not ended for this account yet.');
+  if(!r.connected)return alert('This account is not connected. Press Refresh first.');
+  if(r.busy)return;
+  try{await loadUsers(a)}catch(e){return alert('Could not read the users: '+e.message)}
+  const targets=r.users.filter(u=>!isAdmin(a,u)),t=tk(a);
+  if(!targets.length){
+    if(confirm(`No non-admin users are left in "${a.name}".\nClear the usage tracking info now?`)){clearTrack(a);render()}
+    return;
+  }
+  if(!confirm(`Test ended for "${a.name}"${t.customer?' ('+t.customer+')':''}.\n\nDelete ${targets.length} user(s):\n${targets.map(u=>' • '+u.Email).join('\n')}\n\nAccount admins are kept. Once every user is confirmed removed, the usage tracking info (customer, dates, notes, in use) is cleared automatically.`))return;
+  r.busy='rm';r.results=[];render();
+  for(const u of targets){
+    try{await api(a,'DELETE','/iam/Users/'+u.Moid);r.results.push({email:(u.Email||'').toLowerCase(),pending:true,role:''})}
+    catch(e){r.results.push({email:u.Email,ok:false,msg:e.message})}
+  }
+  r.taskKind='cleanup_ended';
+  await verifyResults(a,'delUser');   // reloads users, marks each one confirmed / still present, and auto-cleans the tracking info when only admins remain
+  if(trackEnded(a)){r.results.push({email:'Usage tracking',ok:false,msg:'not cleared yet because some users could not be removed'});render()}
+}
+function renderAlerts(){
+  const order={ended:0,soon:1,active:2};
+  const list=S.accounts.map(a=>({a,st:trackStatus(a)})).filter(x=>x.st).sort((x,y)=>order[x.st]-order[y.st]);
+  if(!list.length){$('alerts').innerHTML='';renderAlerts.last='';return}
+  const top=list[0].st;
+  let chars=0;
+  const items=list.map(({a,st})=>{
+    const t=tk(a),con=R(a.id).connected;
+    const who=`${a.name}${t.customer?' – customer '+t.customer:''}`;
+    let tail;
+    if(st==='ended'){
+      const late=daysBetween(t.end,todayStr());
+      const n=con?R(a.id).users.filter(u=>!isAdmin(a,u)).length:0;   // account admins are never removed
+      tail=`: test ended${late>1?' '+late+' days ago':''} (${t.end})`+(!con?', need to remove the users (not the account admin)':n?`, need to remove the ${n} user${n===1?'':'s'} (not the account admin)`:', no users left to remove (only the account admin) – mark the account as not in use');
+    }else if(st==='soon'){
+      const d=daysBetween(todayStr(),t.end);
+      tail=`: test ends ${d===0?'today':d===1?'tomorrow':'in '+d+' days'} (${t.end}) – users must be removed afterwards (not the account admin)`;
+    }else{
+      const d=t.end?daysBetween(todayStr(),t.end):null;
+      tail=`: in use${t.by?' by '+t.by:''}`+(d===null?', no end date set':`, ends in ${d} days (${t.end})`);
+    }
+    chars+=(who+tail).length+40;
+    return `<span class="bn-item ${st}"><span class="bn-chip ${st}">${STATUS_LABEL[st]}</span><span><b>${esc(a.name)}</b>${t.customer?' – customer <b>'+esc(t.customer)+'</b>':''}${esc(tail)}</span>
+      <a href="#" onclick="setActive('${a.id}');return false">Open account</a>${st==='ended'?`<a href="#" onclick="setActive('${a.id}');cleanupEnded('${a.id}');return false">Remove users</a>`:''}${st==='active'?'':`<a href="#" onclick="markFree('${a.id}');return false">Mark as not in use</a>`}</span>`}).join('<span class="bn-sep">●</span>');
+  const html=`<div class="breaking ${top}"><div class="bn-tag"><span class="bn-dot"></span>${STATUS_LABEL[top]}</div>
+    <div class="bn-track"><div class="bn-move" style="animation-duration:${Math.max(25,Math.round(chars*.22))}s">${items}</div></div></div>`;
+  if(renderAlerts.last!==html){$('alerts').innerHTML=html;renderAlerts.last=html}   // keep the ticker scrolling smoothly across re-renders
+}
+
+/* account admins (the API key owner, or anyone holding the Account Administrator role) are locked: no edit / delete */
+function isAdmin(a,u){
+  if(u.Moid===a.keyId.split('/')[1])return true;
+  const perms=R(a.id).perms;
+  return (u.Permissions||[]).some(p=>(perms.find(x=>x.Moid===p.Moid)?.Roles||[]).some(r=>r.Name==='Account Administrator'));
+}
+let editingUser=null;
+function editPerms(moid){
+  const a=cur(),r=R(a.id),u=r.users.find(x=>x.Moid===moid);if(!u||isAdmin(a,u))return;
+  editingUser=moid;const has=new Set((u.Permissions||[]).map(x=>x.Moid));
+  $('pm_who').textContent=`${u.Email} in ${a.name}`;
+  $('pm_list').innerHTML=r.perms.length?r.perms.map(p=>`<label class="check"><input type="checkbox" value="${p.Moid}" ${has.has(p.Moid)?'checked':''}> ${esc(p.Name)} <span class="muted small">(${(p.Roles||[]).length} roles)</span></label>`).join('')
+    :'<p class="muted">No permissions exist in this account yet. Push the template first.</p>';
+  dlgPerm.showModal();
+}
+async function savePerms(){
+  const a=cur(),r=R(a.id),u=r.users.find(x=>x.Moid===editingUser);if(!u)return;
+  const want=[...$('pm_list').querySelectorAll('input:checked')].map(i=>i.value);
+  const before=new Set((u.Permissions||[]).map(x=>x.Moid));
+  if(want.length===before.size&&want.every(m=>before.has(m)))return dlgPerm.close();
+  const btn=$('pm_save');btn.disabled=true;btn.textContent='Saving…';
+  r.results=[];
+  try{
+    await api(a,'PATCH','/iam/Users/'+u.Moid,{Permissions:want.map(m=>({ObjectType:'iam.Permission',Moid:m}))});
+    await loadUsers(a);
+    const nu=r.users.find(x=>x.Moid===u.Moid),got=new Set((nu?.Permissions||[]).map(x=>x.Moid));
+    const ok=want.length===got.size&&want.every(m=>got.has(m));
+    r.results.push({email:u.Email,ok,msg:ok?`confirmed: permissions now ${userPerms(nu).join(', ')||'(none)'}`:`saved, but the user shows: ${userPerms(nu||{}).join(', ')||'(none)'}`});
+  }catch(e){r.results.push({email:u.Email,ok:false,msg:e.message})}
+  task(a,'edit_permissions',r.results[0].ok?'ok':'failed',`${u.Email}: ${r.results[0].msg}`.slice(0,500));
+  btn.disabled=false;btn.textContent='Save';dlgPerm.close();render();
+}
+async function deleteUser(a,moid){
+  const u=R(a.id).users.find(x=>x.Moid===moid);if(!u||isAdmin(a,u))return;
+  if(!confirm(`Delete user ${u.Email} from ${a.name}?`))return;
+  const r=R(a.id);r.busy='rm';r.results=[];render();
+  try{
+    await api(a,'DELETE','/iam/Users/'+moid);
+    r.results.push({email:(u.Email||'').toLowerCase(),pending:true,role:''});
+  }catch(e){r.results.push({email:u.Email,ok:false,msg:e.message})}
+  await verifyResults(a,'delUser');
+}
+
+
+/* ---------- Role template page ---------- */
+let draft=null,roleMsg='',roleFilter='';
+const applySel=new Set();
+function draftOf(){if(!draft&&S.role)draft={Name:S.role.raw.Name,Description:S.role.raw.Description||'',Roles:new Set(S.role.raw.Roles)};return draft}
+function roleDirty(){
+  if(!S.role)return false;const d=draftOf(),t=S.role.raw;
+  return d.Name!==t.Name||d.Description!==(t.Description||'')||d.Roles.size!==t.Roles.length||t.Roles.some(n=>!d.Roles.has(n));
+}
+function roleCatalog(){return [...new Set([...(S.catalog||[]),...(S.role?.raw.Roles||[]),...(draft?[...draft.Roles]:[])])].sort((x,y)=>x.localeCompare(y))}
+function roleMeta(){
+  const d=draftOf(),dirty=roleDirty();
+  $('rp_count').textContent=`${d.Roles.size} role(s) selected`;
+  $('rp_save').disabled=!dirty||!d.Name.trim();$('rp_reset').disabled=!dirty;
+  $('rp_dirty').style.display=dirty?'':'none';
+  document.querySelectorAll('.ap-push').forEach(b=>b.disabled=dirty);
+}
+function rpToggle(n,on){const d=draftOf();on?d.Roles.add(n):d.Roles.delete(n);roleMeta()}
+function rpField(k,v){draftOf()[k]=v;roleMeta()}
+function rpFilter(v){roleFilter=v.toLowerCase();document.querySelectorAll('#rp_roles label').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(roleFilter)?'':'none')}
+function rpAll(on){document.querySelectorAll('#rp_roles label').forEach(l=>{if(l.style.display==='none')return;const i=l.querySelector('input');i.checked=on;rpToggle(i.value,on)})}
+function rpReset(){draft=null;render()}
+function rpSave(){
+  const d=draftOf(),t=S.role.raw;if(!d.Name.trim())return;
+  const changed=d.Roles.size!==t.Roles.length||t.Roles.some(n=>!d.Roles.has(n));
+  S.role.raw={Name:d.Name.trim(),Description:d.Description.trim(),Roles:roleCatalog().filter(n=>d.Roles.has(n)),EndPointRoles:changed?[]:t.EndPointRoles};
+  S.role.editedAt=new Date().toISOString();save();draft=null;
+  roleMsg=`✔ Template saved: "${S.role.raw.Name}" with ${S.role.raw.Roles.length} roles. Use "Apply to accounts" to push it.`+(changed?'\n(Endpoint roles are assigned by Intersight from the roles, so the reference list was cleared.)':'');
+  render();
+}
+function rpCopy(){
+  const a=S.accounts.find(x=>x.id===$('cp_acc').value);if(!a)return alert('Add an account first');
+  if(S.role&&roleDirty()&&!confirm('You have unsaved edits. Replace the template anyway?'))return;
+  pullRole(a);
+}
+function rpNew(){
+  if(S.role&&!confirm('Replace the current template with an empty one?'))return;
+  S.role={format:'intersight-permission-template/1',sourceAccount:'(created here)',pulledAt:new Date().toISOString(),raw:{Name:'cpoc',Description:'',Roles:[],EndPointRoles:[]}};
+  save();draft=null;render();
+}
+function apToggle(id,on){on?applySel.add(id):applySel.delete(id);$('ap_n').textContent=applySel.size}
+function apAll(on){S.accounts.forEach(a=>{if(R(a.id).connected)on?applySel.add(a.id):applySel.delete(a.id)});render()}
+function permState(a){
+  const r=R(a.id);if(!r.connected)return['na','not connected'];
+  const p=r.perms.find(x=>x.Name===S.role.raw.Name);if(!p)return['bad','not present'];
+  const have=new Set((p.Roles||[]).map(x=>x.Name)),want=new Set(S.role.raw.Roles);
+  const same=have.size===want.size&&[...want].every(n=>have.has(n));
+  return same?['ok','up to date']:['warn','differs from template'];
+}
+async function applyRole(){
+  const accs=S.accounts.filter(a=>applySel.has(a.id));
+  if(!accs.length)return alert('Select at least one account');
+  if(!confirm(`Push "${S.role.raw.Name}" (${S.role.raw.Roles.length} roles) to ${accs.length} account(s)?\nIf the permission already exists there, its roles are overwritten with the template.`))return;
+  roleMsg='';render();
+  const res=[];
+  for(const a of accs){res.push((await pushRole(a,{overwrite:true})?'✔ ':'✘ ')+a.name)}
+  roleMsg=res.join('\n');render();
+}
+function renderRolePage(){
+  const m=$('main');
+  const msg=roleMsg?`<div class="res" style="margin-top:12px">${esc(roleMsg).split('\n').map(l=>`<div class="${l.startsWith('✘')?'bad':l.startsWith('⚠')?'':'ok'}">${l}</div>`).join('')}</div>`:'';
+  const copyCard=`<div class="card"><h3>Get the template</h3>
+    <div class="row"><div><label>Copy from an account</label><select id="cp_acc">${S.accounts.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></div>
+      <button onclick="rpCopy()" ${S.accounts.length?'':'disabled'}>Copy permission from account…</button>
+      <button onclick="rpNew()">Start empty</button>
+      <button onclick="exportRole()">Export file</button>
+      <button onclick="document.getElementById('impFile').click()">Import file</button></div>${msg}</div>`;
+  if(!S.role){m.innerHTML=`<div class="card"><h3>Role template</h3><p class="muted">No template yet. Copy a permission from one of your accounts, import a file, or start empty.</p></div>`+copyCard;return}
+  const d=draftOf(),t=S.role.raw,cat=roleCatalog();
+  const accRows=S.accounts.map(a=>{const[st,txt]=permState(a),r=R(a.id),ok=r.connected;
+    return `<label class="check" style="${ok?'':'opacity:.55'}"><input type="checkbox" ${applySel.has(a.id)?'checked':''} ${ok?'':'disabled'} onchange="apToggle('${a.id}',this.checked)">
+      <b>${esc(a.name)}</b>${tk(a).customer?` <span class="muted small">· ${esc(tk(a).customer)}</span>`:''} <span class="pill ${st==='ok'?'done':st==='bad'?'overdue':st==='warn'?'due-soon':'pending'}">${txt}</span>
+      ${r.busy==='push'?'<span class="muted small">pushing…</span>':''}</label>
+      ${r.msg&&/^[✔✘]/.test(r.msg)&&ok?`<div class="res small" style="margin:0 0 6px 28px;opacity:.9">${esc(r.msg.split('\n')[0])}</div>`:''}`}).join('');
+  m.innerHTML=`
+  <div class="card"><h3>Role template <span class="sp"></span><span id="rp_dirty" class="pill due-soon" style="display:none">unsaved changes</span></h3>
+    <div class="row"><div><label>Permission name</label><input value="${esc(d.Name)}" oninput="rpField('Name',this.value)"></div>
+      <div style="flex:2"><label>Description</label><input value="${esc(d.Description)}" oninput="rpField('Description',this.value)"></div></div>
+    <p class="small muted">Source: ${esc(S.role.sourceAccount||'?')}${S.role.pulledAt?' · copied '+new Date(S.role.pulledAt).toLocaleString():''}${S.role.editedAt?' · edited '+new Date(S.role.editedAt).toLocaleString():''}</p>
+  </div>
+  <div class="card"><h3>Roles in this permission <span class="muted small" id="rp_count"></span><span class="sp"></span>
+      <input placeholder="Filter roles…" style="width:200px" oninput="rpFilter(this.value)" value="${esc(roleFilter)}">
+      <button onclick="rpAll(true)">Select shown</button><button onclick="rpAll(false)">Clear shown</button></h3>
+    <div id="rp_roles" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));column-gap:20px">
+      ${cat.map(n=>`<label class="check"><input type="checkbox" value="${esc(n)}" ${d.Roles.has(n)?'checked':''} onchange="rpToggle(this.value,this.checked)"> ${esc(n)}</label>`).join('')}
+    </div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button id="rp_reset" onclick="rpReset()">Discard changes</button><button class="primary" id="rp_save" onclick="rpSave()">Save template</button></div>
+    ${!(S.catalog||[]).length?'<p class="small muted">Only the roles already in the template are listed. Connect an account to load every role that exists in Intersight.</p>':''}
+    ${t.EndPointRoles.length?`<h3 style="margin-top:18px">Endpoint roles <span class="muted small">(assigned automatically by Intersight from the roles – reference only)</span></h3>
+      <div>${t.EndPointRoles.map(e=>`<span class="pill" style="margin:2px 4px 2px 0;font-size:.78rem">${esc(e.Type)} / ${esc(e.Name)}</span>`).join('')}</div>`:''}
+  </div>
+  <div class="card"><h3>Apply to accounts <span class="muted small">(<span id="ap_n">${applySel.size}</span> selected)</span><span class="sp"></span>
+      <button onclick="apAll(true)">Select all</button><button onclick="apAll(false)">Clear</button>
+      <button class="primary ap-push" onclick="applyRole()" ${roleDirty()?'disabled':''}>Push template to selected</button></h3>
+    ${roleDirty()?'<p class="small" style="color:var(--hold)">Save the template first – accounts always receive the saved version.</p>':''}
+    ${accRows||'<p class="muted">No accounts yet.</p>'}
+  </div>`+copyCard;
+  roleMeta();
+}
+
+/* ---------- export / import role ---------- */
+function exportRole(){
+  if(!S.role)return alert('No permission template');
+  const b=new Blob([JSON.stringify(S.role,null,2)],{type:'application/json'});
+  const l=document.createElement('a');l.href=URL.createObjectURL(b);l.download=(S.role.raw.Name||'role')+'.json';l.click();
+}
+function importRole(e){const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const j=JSON.parse(t);if(!j.raw?.Name||!j.raw.Roles)throw 0;S.role=j;draft=null;save();roleMsg='✔ Template imported from file.';render()}catch{alert('Not a valid role export')}})}
+
+/* ---------- rendering ---------- */
+function render(){
+  if(!S.view)S.view=S.active?'account':'role';
+  $('sidebar').innerHTML=`<div class="nav-title">Role template</div>
+    <a class="nav ${S.view==='role'?'active':''}" onclick="showRole()"><span class="dot" style="background:var(--cisco-blue)"></span>
+      <span class="nm"><b>${esc(S.role?S.role.raw.Name:'No template')}</b><small>${S.role?S.role.raw.Roles.length+' roles · edit &amp; apply':'copy or import one'}</small></span></a>
+    <div class="nav-title" style="margin-top:18px">Accounts (${S.accounts.length})</div>`+S.accounts.map(a=>{
+    const[s]=expState(a),t=tk(a);
+    const sub=[t.customer,t.inUse?(trackEnded(a)?'test ended':'in use'):''].filter(Boolean).join(' · ');
+    return `<a class="nav ${a.id===S.active&&S.view!=='role'?'active':''}" onclick="setActive('${a.id}')" title="${esc(a.name)}"><span class="dot ${s==='na'?'':s}"></span>
+      <span class="nm"><b class="${trackStatus(a)?'ns-'+trackStatus(a):''}">${esc(a.name)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span></a>`}).join('')
+    +(canWrite()?`<a class="nav add" onclick="openAdd()">+ Add account</a>`:'')
+    +(isAdm()?`<div class="nav-title" style="margin-top:18px">Administration</div>
+      <a class="nav ${S.view==='users'?'active':''}" onclick="showAdmin('users')"><span class="dot" style="background:var(--cisco-blue)"></span><span class="nm"><b>Users</b><small>who can sign in</small></span></a>
+      <a class="nav ${S.view==='logs'?'active':''}" onclick="showAdmin('logs')"><span class="dot" style="background:var(--cisco-blue)"></span><span class="nm"><b>Activity log</b><small>who did what, from where</small></span></a>`:'');
+  renderAlerts();
+  const a=cur();
+  if(S.view==='users'&&isAdm()){renderUsers();return}
+  if(S.view==='logs'&&isAdm()){renderLogs();return}
+  if(S.view==='role'||!a){renderRolePage();lockViewer();return}
+  if(!a){$('main').innerHTML='<div class="card">No accounts yet. Click <b>+ Add account</b> and enter an Intersight API key ID and secret key. After connecting, open the account that has the <b>CPOC</b> role and click "Copy role from this account".</div>';return}
+  const r=R(a.id),[es,et]=expState(a),inf=r.info||{};
+  const roleOpts=r.perms.map(x=>`<option value="${x.Moid}" ${x.Name===S.role?.raw.Name?'selected':''}>${esc(x.Name)}</option>`).join('');
+  const tpl=S.role?S.role.raw.Name:null;
+  const hasTpl=tpl&&r.perms.some(x=>x.Name===tpl);
+  $('main').innerHTML=`
+  <div class="banner ${es}"><span>${esc(et)}</span><button data-ro onclick="reconnect()">Refresh</button></div>
+  ${r.err?`<div class="banner bad">Connection error: ${esc(r.err)}</div>`:''}
+  ${r.status==='loading'?'<div class="banner na">Connecting…</div>':''}
+  <div class="card"><h3>Account information <span class="sp"></span>
+    ${isAdm()?`<button onclick="viewKey('${a.id}')">View API key</button>`:''}
+    <button onclick="editExp('${a.id}')">Set expiry</button>
+    ${isAdm()?`<button class="danger" onclick="delAcc('${a.id}')">Remove account</button>`:''}</h3>
+    <div class="meta info">
+      ${[['Account name',inf.accountName||a.name],['Account ID',inf.accountMoid],['Host',a.host],['Key owner',[inf.userName,inf.userEmail].filter(Boolean).join(' – ')],
+         ['Key purpose',inf.keyPurpose||inf.keyName],['Key status',inf.keyStatus],['License',inf.license],['Users',r.users.length],['Permissions',r.perms.length]]
+         .filter(x=>x[1]!==undefined&&x[1]!=='').map(x=>`<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}
+    </div>
+  </div>
+  <div class="card"><h3>Usage tracking <span class="pill ${tk(a).inUse?(trackEnded(a)?'overdue':'done'):'pending'}">${tk(a).inUse?(trackEnded(a)?'Test ended':'In use'):'Not in use'}</span><span class="sp"></span>
+    <button onclick="clearTrackUi('${a.id}')">Clear info</button>
+    <button onclick="openTrack('${a.id}')">Edit</button></h3>
+    <div class="meta info">
+      ${[['Customer',tk(a).customer],['In use by',tk(a).by],['Start date',tk(a).start],['End date',tk(a).end],
+         ['Time left',tk(a).inUse&&tk(a).end?(()=>{const d=daysBetween(todayStr(),tk(a).end);return d>=0?d+' day(s)':'ended '+(-d)+' day(s) ago'})():''],['Notes',tk(a).notes]]
+         .filter(x=>x[1]).map(x=>`<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')||'<span class="muted">Nothing recorded yet – click Edit to add the customer, dates and whether the account is in use.</span>'}
+    </div>
+  </div>
+  <div class="card"><h3>Role template</h3>
+    <div class="row">
+      <button onclick="pullRole(cur())" ${r.busy?'disabled':''}>Copy a permission from this account…</button>
+      <button class="primary" onclick="pushRole(cur())" ${r.busy||!S.role?'disabled':''}>Push “${esc(tpl||'—')}” to this account</button>
+      <span class="small muted">${hasTpl?'✔ permission already exists here':tpl?'permission not present here':''}</span>
+    </div>
+    ${r.msg?`<div class="res" style="margin-top:10px">${esc(r.msg).replace(/^(✔.*)$/m,'<span class="ok">$1</span>').replace(/^(✘.*|ERROR.*)$/m,'<span class="bad">$1</span>')}</div>`:''}
+  </div>
+  <div class="card"><h3>Add users</h3>
+    <div class="row"><div style="flex:2"><label>Email addresses (one per line, or comma separated)</label><textarea id="emails" rows="3"></textarea></div>
+    <div><label>Permission</label><select id="addRole">${roleOpts}</select><p></p><button class="primary" onclick="addUsers(cur())" ${r.busy?'disabled':''}>${r.busy==='add'?'Adding…':'Add users'}</button></div></div>
+    ${r.results.length?`<div class="res" style="margin-top:10px">${r.results.map(x=>`<div class="${x.ok?'ok':'bad'}">${x.ok?'✔':'✘'} ${esc(x.email)} – ${esc(x.msg)}</div>`).join('')}</div>`:''}
+  </div>
+  <div class="card"><h3>Users (${r.users.length}) <span class="sp"></span>
+      ${trackEnded(a)?`<button class="danger" onclick="cleanupEnded('${a.id}')" ${r.busy?'disabled':''}>Remove all non-admin users</button>`:''}
+      <button data-ro onclick="reconnect()">Reload</button></h3>
+    <table><tr><th>Email</th><th>Name</th><th>Roles</th><th></th></tr>
+    ${r.users.map(u=>{const rs=[...new Set(userPerms(u))],adm=isAdmin(a,u);return `<tr><td>${esc(u.Email)} ${adm?'<span class="pill">Account admin</span>':''}</td><td>${esc(u.Name||[u.FirstName,u.LastName].filter(Boolean).join(' '))}</td>
+      <td>${rs.map(n=>`<span class="pill">${esc(n)} ${adm?'':`<a href="#" title="Remove this permission" data-n="${esc(n)}" onclick="removeRole(cur(),'${u.Moid}',this.dataset.n);return false">×</a>`}</span>`).join('')||'<span class="muted">–</span>'}</td>
+      <td style="white-space:nowrap">${adm?'<span class="muted small">🔒 locked</span>':`<button onclick="editPerms('${u.Moid}')" ${r.busy?'disabled':''}>Edit permissions</button> <button class="danger" onclick="deleteUser(cur(),'${u.Moid}')" ${r.busy?'disabled':''}>Delete user</button>`}</td></tr>`}).join('')}
+    </table></div>
+  <div class="card"><h3>Task history <span class="muted small">(last 15, kept in the database)</span></h3>
+    ${(r.tasks||[]).length?`<table><tr><th>When</th><th>Who</th><th>Task</th><th>Result</th></tr>${r.tasks.map(t=>`<tr><td style="white-space:nowrap">${esc(new Date(t.created_at).toLocaleString())}</td><td>${esc(t.actor)}</td><td>${esc(TASK_LABEL[t.kind]||t.kind)}</td>
+      <td><span class="pill ${t.status==='ok'?'done':t.status==='partial'?'due-soon':'overdue'}">${esc(t.status)}</span> <span class="small">${esc(t.summary)}</span></td></tr>`).join('')}</table>`:'<p class="muted">Nothing recorded yet for this account.</p>'}
+  </div>
+  <div class="card"><h3>API log <span class="muted small">(this session only)</span></h3><div class="log" id="log">${esc(r.log.join('\n'))}</div></div>`;
+  const l=$('log');if(l)l.scrollTop=1e9;
+  lockViewer();
+}
+/* viewers can look but not change: every button in the page is disabled except the ones marked data-ro (the server enforces this as well) */
+function lockViewer(){
+  if(!ME||ME.role!=='viewer')return;
+  document.querySelectorAll('#main button:not([data-ro]), #main input:not([data-ro]), #main textarea, #main select').forEach(x=>{if(x.type!=='button'||x.tagName==='BUTTON')x.disabled=true});
+}
+function reconnect(){const a=cur();if(a)connect(a)}
+/* ---------- view API key / private key ---------- */
+async function viewKey(id){
+  if(!isAdm())return alert('Only an admin can view an API key.');
+  const a=S.accounts.find(x=>x.id===id);S.keyView=id;
+  if(!confirm(`Show the private key of "${a.name}"?\nThis is recorded in the activity log.`))return;
+  try{
+    const j=await fn('reveal_key',{account_id:id});
+    $('ky_who').textContent=`${a.name} · ${j.host}`;$('ky_id').value=j.key_id;$('ky_pem').value=j.pem;
+    $('ky_pem').style.webkitTextSecurity='disc';$('ky_toggle').textContent='Show private key';
+    dlgKey.showModal();
+  }catch(e){alert('Could not get the key: '+e.message)}
+}
+function toggleKey(){
+  const t=$('ky_pem'),hidden=t.style.webkitTextSecurity!=='none';
+  t.style.webkitTextSecurity=hidden?'none':'disc';$('ky_toggle').textContent=hidden?'Hide private key':'Show private key';
+}
+function closeKey(){$('ky_pem').value='';$('ky_id').value='';S.keyView=null;dlgKey.close()}
+async function copyField(id,btn){
+  try{await navigator.clipboard.writeText($(id).value)}catch{$(id).select();document.execCommand('copy')}
+  const t=btn.textContent;btn.textContent='Copied ✔';setTimeout(()=>btn.textContent=t,1500);
+}
+function downloadKey(){
+  const a=S.accounts.find(x=>x.id===S.keyView);if(!a||!$('ky_pem').value)return;
+  const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([$('ky_pem').value+'\n'],{type:'application/x-pem-file'}));
+  l.download=(a.name||'intersight').replace(/[^\w.-]+/g,'_')+'-secret-key.pem';l.click();
+}
+function editExp(id){
+  const a=S.accounts.find(x=>x.id===id);S.expEdit=id;
+  $('ex_who').textContent=a.name;$('ex_never').checked=!!a.neverExpires;$('ex_date').value=a.manualExpiry||'';$('ex_date').disabled=!!a.neverExpires;
+  dlgExp.showModal();
+}
+function saveExp(){
+  const a=S.accounts.find(x=>x.id===S.expEdit);if(!a)return;
+  a.neverExpires=$('ex_never').checked;a.manualExpiry=$('ex_date').value||null;save();dlgExp.close();render();
+}
+
+
+/* ---------- administration (admin only; the database re-checks every call) ---------- */
+let admUsers=[],admErr='',logRows=[],logFilter={q:'',action:''};
+async function renderUsers(){
+  const m=$('main');
+  if(!admUsers.length||renderUsers.stale){
+    m.innerHTML='<div class="card"><p class="muted">Loading users…</p></div>';
+    const{data,error}=await sb.rpc('admin_list_users');
+    renderUsers.stale=false;
+    if(error){m.innerHTML=`<div class="card"><p class="error">${esc(error.message)}</p></div>`;return}
+    admUsers=data;
+    if(S.view!=='users')return;
+  }
+  m.innerHTML=`<div class="card"><h3>Users who can sign in <span class="sp"></span><span class="muted small">roles: admin = everything · operator = work with accounts · viewer = read only</span></h3>
+    <table><tr><th>Username</th><th>Name</th><th>Role</th><th>Status</th><th></th></tr>
+    ${admUsers.map(u=>`<tr><td>${esc(u.username)}${u.id===ME.id?' <span class="pill">you</span>':''}</td><td>${esc(u.display_name)}</td>
+      <td><select ${u.id===ME.id?'disabled':''} onchange="admRole('${u.id}',this.value)">${['admin','operator','viewer'].map(r=>`<option ${r===u.role?'selected':''}>${r}</option>`).join('')}</select></td>
+      <td><span class="pill ${u.active?'done':'overdue'}">${u.active?'active':'disabled'}</span></td>
+      <td style="white-space:nowrap">${u.id===ME.id?'':`<button onclick="admToggle('${u.id}',${!u.active})">${u.active?'Disable':'Enable'}</button>
+        <button onclick="admPw('${u.id}')">Reset password</button> <button class="danger" onclick="admDel('${u.id}')">Delete</button>`}</td></tr>`).join('')}</table>
+    <div class="error">${esc(admErr)}</div></div>
+  <div class="card"><h3>Add a user</h3>
+    <div class="row"><div><label>Username</label><input id="nu_user" autocomplete="off" placeholder="3-32 letters, numbers . _ -"></div>
+      <div><label>Display name</label><input id="nu_name" autocomplete="off"></div>
+      <div><label>Role</label><select id="nu_role"><option>operator</option><option>viewer</option><option>admin</option></select></div>
+      <div><label>Password (12+ characters)</label><input id="nu_pw" type="password" autocomplete="new-password"></div></div>
+    <p></p><button class="primary" onclick="admAdd()">Create user</button></div>`;
+}
+async function admCall(fnName,args){
+  admErr='';const{error}=await sb.rpc(fnName,args);
+  if(error)admErr=error.message;renderUsers.stale=true;await renderUsers();
+}
+const admAdd=()=>admCall('admin_create_user',{p_username:$('nu_user').value,p_display:$('nu_name').value,p_password:$('nu_pw').value,p_role:$('nu_role').value});
+const admRole=(id,r)=>admCall('admin_update_user',{p_id:id,p_role:r});
+const admToggle=(id,on)=>admCall('admin_update_user',{p_id:id,p_active:on});
+function admPw(id){const p=prompt('New password for this user (12+ characters). Their sessions are ended.');if(p)admCall('admin_update_user',{p_id:id,p_password:p})}
+function admDel(id){const u=admUsers.find(x=>x.id===id);if(u&&confirm(`Delete user "${u.username}"?`))admCall('admin_delete_user',{p_id:id})}
+
+async function renderLogs(){
+  const m=$('main');
+  m.innerHTML='<div class="card"><p class="muted">Loading the activity log…</p></div>';
+  const{data,error}=await sb.from('activity_logs').select('id,created_at,actor,action,target,details,ip,agent,hits,last_seen').order('created_at',{ascending:false}).limit(1000);
+  if(S.view!=='logs')return;
+  if(error){m.innerHTML=`<div class="card"><p class="error">${esc(error.message)}</p></div>`;return}
+  logRows=data;drawLogs();
+}
+function drawLogs(){
+  const acts=[...new Set(logRows.map(x=>x.action))].sort();
+  $('main').innerHTML=`<div class="card"><h3>Activity log <span class="muted small">(${logRows.length} newest entries · kept 90 days · cannot be edited or deleted)</span><span class="sp"></span>
+      <input id="lg_q" placeholder="Search…" style="width:200px" value="${esc(logFilter.q)}" oninput="logFilter.q=this.value;drawLogRows()">
+      <select id="lg_a" onchange="logFilter.action=this.value;drawLogRows()"><option value="">All actions</option>${acts.map(x=>`<option ${x===logFilter.action?'selected':''}>${esc(x)}</option>`).join('')}</select>
+      <button data-ro onclick="renderLogs()">Refresh</button></h3>
+    <div style="overflow:auto"><table><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Target</th><th>Details</th><th>Address</th></tr></thead><tbody id="lg_rows"></tbody></table></div></div>`;
+  drawLogRows();
+}
+function drawLogRows(){
+  const q=logFilter.q.toLowerCase(),a=logFilter.action;
+  $('lg_rows').innerHTML=logRows.filter(x=>(!a||x.action===a)&&(!q||[x.actor,x.action,x.target,x.details,x.ip].join(' ').toLowerCase().includes(q))).map(x=>
+    `<tr><td style="white-space:nowrap">${esc(new Date(x.created_at).toLocaleString())}</td><td>${esc(x.actor)}</td><td><span class="pill ${/failed|delete|reveal|\.delete$|\.del/.test(x.action)?'overdue':''}">${esc(x.action)}</span></td>
+     <td>${esc(x.target)}</td><td class="small">${esc(x.details)}${x.hits>1?` <span class="muted">(×${x.hits})</span>`:''}</td><td class="small" title="${esc(x.agent||'')}">${esc(x.ip||'')}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">Nothing matches.</td></tr>';
+}
+
+/* ---------- start ---------- */
+if(sb){
+  sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'&&ME)showLogin('Signed out.')});
+  (async()=>{
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session)return showLogin();
+    try{await enter(false)}catch(e){await sb.auth.signOut();showLogin(e.message)}
+  })();
+}else showLogin();
+setInterval(()=>{const t=document.activeElement?.tagName;if(ME&&S.accounts.length&&t!=='TEXTAREA'&&t!=='INPUT'&&!dlg.open&&(S.view==='account'||S.view==='role'))render()},60000);
+</script>
+</body>
+</html>
