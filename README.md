@@ -56,7 +56,26 @@ Easiest (no tools): Supabase → **Edge Functions → Deploy a new function → 
 
 With the CLI instead: `supabase functions deploy intersight-proxy --no-verify-jwt`.
 
-Then **Edge Functions → Secrets** and add:
+If the Supabase editor gave the function another name (e.g. `bright-api`), that is fine: put that name in `FUNCTION_NAME` in `docs/config.js` (step 5).
+
+Check that **Edge Functions → Functions** lists `intersight-proxy`. If the list is empty, the function is not deployed yet (the site then fails with "failed to fetch" / "not deployed" when you add an account).
+
+#### Add the secrets
+In the left menu of **Edge Functions** click **Secrets**. The "Add or replace secrets" box has a **Name** field and a **Value** field: type one name and its value, click **Add another** for the next pair, then **Save**.
+
+1. **Name:** `KEY_ENC_SECRET`  
+   **Value:** a random text of 32+ characters. Generate it in PowerShell and paste the output:
+   ```powershell
+   -join ((48..57)+(65..90)+(97..122) | Get-Random -Count 48 | % {[char]$_})
+   ```
+   **Save a copy** in a password manager: Supabase never shows a secret again after saving, and if it is lost the stored Intersight keys can't be decrypted (every account would have to be added again).
+2. Click **Add another**. **Name:** `ALLOWED_ORIGINS`  
+   **Value:** your GitHub Pages address, e.g. `https://yourname.github.io` (no path, no trailing slash). To also test from your own machine add it after a comma, e.g. `https://yourname.github.io,http://127.0.0.1:8791`.
+3. Click **Save**. The two names then appear under "Custom secrets".
+
+You do **not** add `SUPABASE_URL` or the service-role key: they are listed under "Default secrets" and the function reads them itself.
+
+Summary of the secrets:
 
 | Secret | Value |
 |---|---|
@@ -121,6 +140,16 @@ Same as the local version (left menu: Role template + accounts; usage tracking, 
 * **Administration → Users** (admins): create users, change role, disable, reset password, delete.
 * **Administration → Activity log** (admins): search / filter; includes IP address and device.
 * **View API key** (admins only): the Edge Function decrypts the key for you and writes a log entry; the dialog clears when closed.
+
+## Troubleshooting
+| Message when adding an account | Cause / fix |
+|---|---|
+| "Could not reach the Edge Function …" / "failed to fetch" | Function not deployed or named differently (set `FUNCTION_NAME` in `docs/config.js`), **Verify JWT** still ON, or `ALLOWED_ORIGINS` is not exactly the site address (no path, no trailing slash). |
+| "The Edge Function … is not deployed" | The name in `FUNCTION_NAME` does not exist in this Supabase project. |
+| "The function could not read the profiles table: …" | Run the three `grant … to service_role` lines at the end of `supabase-setup.sql`, and check the function can see `SUPABASE_SERVICE_ROLE_KEY`. |
+| "This user has no profile" / "This user is disabled" | Create the first admin with `bootstrap_admin` (see Admin password commands) or ask an admin to enable the user. |
+| "KEY_ENC_SECRET is missing or too short" | Add the secret `KEY_ENC_SECRET` (32+ characters) under Edge Functions → Secrets. |
+| "Intersight rejected the key" | Wrong API key ID / secret key, or the key is for another region (`INTERSIGHT_HOSTS`). |
 
 ## Security notes and limits
 * **Rotate the Intersight key you pasted in the chat while building this** and add the new one here; treat any key that has been pasted anywhere as exposed. Prefer a dedicated Intersight API key per tool with the least privilege that works.

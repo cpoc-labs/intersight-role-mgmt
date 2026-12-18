@@ -479,3 +479,8 @@ revoke execute on function public.set_user_password(text, text) from public, ano
 
 -- No password is stored in this file. The commands to create the first admin and to reset a password are in README.md
 -- (section "Admin password commands"): run them later, in the SQL Editor, with your own values.
+
+-- The Edge Function uses the service role: make sure it can reach the tables (harmless if already granted).
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;

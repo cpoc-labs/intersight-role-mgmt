@@ -191,8 +191,10 @@ Deno.serve(async (req: Request) => {
   const { data: u } = await db.auth.getUser(jwt);
   const uid: string | null = (u && u.user && u.user.id) || null;
   if (!uid) return reply(req, { error: 'Sign in first.' }, 401);
-  const { data: prof } = await db.from('profiles').select('role,active').eq('id', uid).maybeSingle();
-  if (!prof || !prof.active) return reply(req, { error: 'This user has no access.' }, 403);
+  const { data: prof, error: profErr } = await db.from('profiles').select('role,active').eq('id', uid).maybeSingle();
+  if (profErr) return reply(req, { error: 'The function could not read the profiles table: ' + profErr.message + ' (check that the SQL setup ran, and that SUPABASE_SERVICE_ROLE_KEY is available to the function).' }, 500);
+  if (!prof) return reply(req, { error: 'This user has no profile (no access). Create it with the admin commands in the README.' }, 403);
+  if (!prof.active) return reply(req, { error: 'This user is disabled.' }, 403);
   const role: string = prof.role;
   if (limited(uid)) return reply(req, { error: 'Too many requests. Wait a minute.' }, 429);
   const ip = req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null;

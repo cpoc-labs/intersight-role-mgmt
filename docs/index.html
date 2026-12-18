@@ -170,7 +170,7 @@ td .pill a:hover{color:var(--danger)}
 
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=2"></script>
+<script src="config.js?v=3"></script>
 <script>
 const $=id=>document.getElementById(id);
 const dlg=$('dlg');
@@ -238,7 +238,7 @@ async function fn(action,payload){
   if(!session){showLogin('Your session ended. Sign in again.');throw new Error('Signed out')}
   let r;
   try{
-    r=await fetch(cfg.SUPABASE_URL+'/functions/v1/intersight-proxy',{method:'POST',
+    r=await fetch(cfg.SUPABASE_URL+'/functions/v1/'+(cfg.FUNCTION_NAME||'intersight-proxy'),{method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':cfg.SUPABASE_ANON_KEY},body:JSON.stringify({action,...payload})});
   }catch(e){
     throw new Error('Could not reach the Edge Function "intersight-proxy" (the browser blocked the request). Check that: (1) the function is deployed with exactly that name, (2) "Verify JWT" is OFF for it, (3) the secret ALLOWED_ORIGINS is exactly this site\'s address ('+location.origin+'), without a path or trailing slash.');
