@@ -67,7 +67,25 @@ Then **Edge Functions → Secrets** and add:
 (`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided to functions automatically. **Never put the service-role key anywhere else.**)
 
 ### 5. Point the site at your project
-Edit [`docs/config.js`](docs/config.js): `SUPABASE_URL` (Project Settings → API → Project URL) and `SUPABASE_ANON_KEY` (the **publishable** key). Nothing else goes in this file.
+Without this step the site shows "Not configured" on the sign-in screen.
+
+1. In Supabase open **Project Settings → API** (older UI: *Settings → API*).
+2. Copy the **Project URL** (looks like `https://abcdefghijklmnop.supabase.co`).
+3. Copy the **publishable** key (starts with `sb_publishable_`; older projects call it the **anon / public** key).
+4. Open [`docs/config.js`](docs/config.js) and replace the two placeholders:
+
+```js
+window.APP_CONFIG = {
+  SUPABASE_URL: 'https://abcdefghijklmnop.supabase.co',     // <- your Project URL
+  SUPABASE_ANON_KEY: 'sb_publishable_xxxxxxxxxxxxxxxx',      // <- your publishable / anon key
+  EMAIL_DOMAIN: 'ism.example.com',                           // leave as is
+  IDLE_MINUTES: 30,                                          // auto sign-out after this many idle minutes
+};
+```
+
+5. Save, then commit and push it (this file is meant to be public).
+
+**Never** paste the `service_role` / secret key here, or any Intersight key. Only the Project URL and the publishable key belong in this file; the publishable key can do nothing without a signed-in user (see the security model above).
 
 ### 6. Publish on GitHub Pages
 Push this folder to a GitHub repository (`.gitignore` already excludes `*.pem` / `.env`). Repository → **Settings → Pages → Deploy from a branch → `main` / `/docs`**. Open the Pages address, sign in with the admin you created, then **+ Add account** and paste an Intersight API key ID and secret key. The Edge Function verifies the key with Intersight before storing it.
