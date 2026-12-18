@@ -236,9 +236,15 @@ const TASK_LABEL={push_role:'Push role',add_users:'Add users',remove_permission:
 async function fn(action,payload){
   const{data:{session}}=await sb.auth.getSession();
   if(!session){showLogin('Your session ended. Sign in again.');throw new Error('Signed out')}
-  const r=await fetch(cfg.SUPABASE_URL+'/functions/v1/intersight-proxy',{method:'POST',
-    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':cfg.SUPABASE_ANON_KEY},body:JSON.stringify({action,...payload})});
+  let r;
+  try{
+    r=await fetch(cfg.SUPABASE_URL+'/functions/v1/intersight-proxy',{method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':cfg.SUPABASE_ANON_KEY},body:JSON.stringify({action,...payload})});
+  }catch(e){
+    throw new Error('Could not reach the Edge Function "intersight-proxy" (the browser blocked the request). Check that: (1) the function is deployed with exactly that name, (2) "Verify JWT" is OFF for it, (3) the secret ALLOWED_ORIGINS is exactly this site\'s address ('+location.origin+'), without a path or trailing slash.');
+  }
   let j;try{j=await r.json()}catch{j={error:'Bad answer from the server ('+r.status+'). Is the Edge Function deployed?'}}
+  if(r.status===404&&j&&j.code==='NOT_FOUND')j={error:'The Edge Function "intersight-proxy" is not deployed in this Supabase project (or has another name). Deploy it as described in the README, step 4.'};
   if(!r.ok)throw Object.assign(new Error(j.error||('Server error '+r.status)),{status:r.status});
   return j;
 }
